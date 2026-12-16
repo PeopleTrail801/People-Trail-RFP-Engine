@@ -249,6 +249,9 @@ label.f>*{color:var(--ink);font-weight:400}
 .log div{margin-bottom:12px;position:relative}.log div::before{content:"";position:absolute;left:-20px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--cyan);border:2px solid var(--bg)}
 .modal{position:fixed;inset:0;display:none;place-items:center;z-index:30;background:rgba(2,36,55,.5);backdrop-filter:blur(2px);padding:16px}
 .modal.on{display:grid}
+#gate{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(1200px 600px at 20% -10%,#0b4a72,#04334f 60%,#02243a);padding:20px}
+#gate .gbox{background:var(--card);border-radius:20px;overflow:hidden;width:min(420px,100%);text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.35)}#gate .ghead{background:linear-gradient(135deg,#04334f,#0b4a72);padding:22px;display:flex;flex-direction:column;align-items:center;gap:8px}#gate .ghead img{height:34px}#gate .ghead span{color:#56c3e6;font:700 13px Montserrat,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+@media(max-width:760px){.modal{place-items:start center;padding:max(12px,env(safe-area-inset-top)) 10px 12px}.box{max-height:calc(100dvh - 24px);overscroll-behavior:contain}}
 .box{background:var(--card);border-radius:18px;padding:22px;width:min(700px,100%);max-height:90vh;overflow:auto;box-shadow:var(--sh2)}
 .box h2{font-size:26px;margin-bottom:12px;color:var(--navy)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:12px;z-index:40;display:none;max-width:90vw;box-shadow:var(--sh2)}
@@ -260,7 +263,7 @@ label.f>*{color:var(--ink);font-weight:400}
 .dt.mute{background:#9fb3c6}
 body.dragging::after{content:"Drop RFP files to analyze";position:fixed;inset:12px;border:3px dashed var(--cyan);border-radius:20px;background:rgba(4,51,79,.75);color:#fff;font:700 28px Montserrat,sans-serif;display:grid;place-items:center;z-index:50;pointer-events:none}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.card{animation:rise .35s ease both}
+.card{animation:rise .35s ease both}.still .card,.still .a{animation:none!important}
 </style>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Opportunity"></aside>
@@ -281,7 +284,7 @@ const LIBST=[['Approved','Approved'],['Stated to buyer','Stated'],['Needs review
 const QCATS=['Screening','Drug & health','I-9 / E-Verify','Platform / integration','Implementation','Pass-through','Other'];
 const QST=['Not started','In progress','Sent','Accepted','Declined'];
 const RST=['Unknown','Met','Gap','N/A'];
-const S={regs:[],cov:{p:'All',c:'All',s:'All',st:'All',q:'',g:'platform'},opps:[],library:[],refs:[],sources:[],renewals:[],evidence:[],settings:null,mcp:null,canEdit:null,xwb:null,libView:'answers',docs:{},fOwner:'All',fInd:'All',hide:false,db:null,sample:null,dl:null,user:null,uid:null,view:'pipeline',open:null,tab:'overview',q:'',cat:'All',st:'All',pending:false,names:{},busy:{}};
+const S={audCols:['opps','library','refs','sources','renewals','evidence','regs'],audit:[],audF:{},regs:[],cov:{p:'All',c:'All',s:'All',st:'All',q:'',g:'platform'},opps:[],library:[],refs:[],sources:[],renewals:[],evidence:[],settings:null,mcp:null,canEdit:null,xwb:null,libView:'answers',docs:{},fOwner:'All',fInd:'All',hide:false,db:null,sample:null,dl:null,user:null,uid:null,view:'pipeline',open:null,tab:'overview',q:'',cat:'All',st:'All',pending:false,names:{},busy:{}};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>(n==null||n===''||isNaN(+n))?'—':'$'+Math.round(+n).toLocaleString('en-US');
@@ -300,8 +303,9 @@ const queues={};
 function local(){try{localStorage.setItem('rfp-engine-local',JSON.stringify({opps:S.opps,library:S.library,refs:S.refs,sources:S.sources,renewals:S.renewals,evidence:S.evidence,regs:S.regs,settings:S.settings}))}catch(e){}}
 function put(col,item){
   item.updated=Date.now();
-  if(col==='settings'){S.settings=item;if(item.team?.length)TEAM=item.team;render();if(!S.db){local();return Promise.resolve()}const b=clone(item);delete b.id;return S.db.collection('settings').doc('main').set(b).catch(e=>toast('Could not save settings: '+(e?.message||e?.code)))}
-  const arr=S[col];const i=arr.findIndex(x=>x.id===item.id);if(i<0)arr.push(item);else arr[i]=item;
+  if(col==='settings'){const old=S.settings?clone(S.settings):null;if(S.db)audit(old?'update':'create','settings','main','Team settings',audDiff(old,item));S.settings=item;if(item.team?.length)TEAM=item.team;render();if(!S.db){local();return Promise.resolve()}const b=clone(item);delete b.id;return S.db.collection('settings').doc('main').set(b).catch(e=>toast('Could not save settings: '+(e?.message||e?.code)))}
+  const arr=S[col];const i=arr.findIndex(x=>x.id===item.id);const old=i<0?null:clone(arr[i]);if(i<0)arr.push(item);else arr[i]=item;
+  if(S.db&&S.audCols.includes(col)){const d=audDiff(old,item);if(!old||d)audit(old?'update':'create',col,item.id,audLabel(col,item),old?d:'Created')}
   render();
   if(!S.db){local();return Promise.resolve()}
   const body=clone(item);delete body.id;
@@ -309,7 +313,7 @@ function put(col,item){
   queues[k]=(queues[k]||Promise.resolve()).then(()=>S.db.collection(col).doc(item.id).set(body)).catch(e=>{toast(e?.code==='invalid_argument'?'You have view-only access, so changes are not saved.':'Could not save: '+(e?.message||e?.code||e))});
   return queues[k];
 }
-function del(col,id){S[col]=S[col].filter(x=>x.id!==id);render();if(!S.db){local();return}const k=col+'/'+id;queues[k]=(queues[k]||Promise.resolve()).then(()=>S.db.collection(col).doc(id).delete()).catch(e=>toast('Could not delete: '+(e?.message||e?.code)))}
+function del(col,id){if(S.db&&S.audCols.includes(col))audit('delete',col,id,audLabel(col,S[col].find(x=>x.id===id)),'');S[col]=S[col].filter(x=>x.id!==id);render();if(!S.db){local();return}const k=col+'/'+id;queues[k]=(queues[k]||Promise.resolve()).then(()=>S.db.collection(col).doc(id).delete()).catch(e=>toast('Could not delete: '+(e?.message||e?.code)))}
 const opp=id=>S.opps.find(o=>o.id===id);
 
 /* ---------- scoring & quote math ---------- */
@@ -323,17 +327,27 @@ function gaps(o){const r=o.reqs||[];return{all:r.length,gap:r.filter(x=>x.status
 
 /* ---------- render ---------- */
 function busyIn(sel){const a=document.activeElement;return a&&a.closest(sel)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)}
+/* Live updates never move the screen: they wait while you type, tap or have a form open, arrive at most once a frame, and keep scroll positions. */
+let _rq=0,_ptr=false,_lastView='';
 function render(fromSnap){
-  if(fromSnap&&(busyIn('#drawer')||busyIn('#main')||busyIn('#box'))){S.pending=true;return}
+  if(fromSnap){if(_ptr||$('#modal').classList.contains('on')||busyIn('#drawer')||busyIn('#main')||busyIn('#box')){S.pending=true;return}
+   if(!_rq)_rq=requestAnimationFrame(()=>{_rq=0;if(_ptr||$('#modal').classList.contains('on')){S.pending=true;return}paint()});return}
+  paint()}
+function paint(){
   S.pending=false;
   const a=document.activeElement,af=a?.dataset?.f||a?.id,pos=a?.selectionStart;
+  const same=_lastView===S.view,wy=scrollY;_lastView=S.view;
   document.querySelectorAll('.tabs a').forEach(x=>{if(x.hash==='#'+S.view)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});
+  $('#main').classList.toggle('still',same);
   $('#main').innerHTML=({pipeline:vPipeline,acquire:vAcquire,coverage:vCoverage,tasks:vTasks,quotes:vQuotes,library:vLibrary,insights:vInsights,references:vRefs,rules:vRules}[S.view]||vPipeline)();
   renderDrawer();
+  if(same&&Math.abs(scrollY-wy)>1)scrollTo(0,wy);
   {const tc=$('#tcount');if(tc){const n=myTasks(meName()).length;tc.textContent=n?String(n):''}}
   if(af){const el=document.querySelector(`[data-f="${CSS.escape(af)}"]`)||document.getElementById(af);if(el&&el!==document.activeElement){el.focus();try{if(pos!=null)el.setSelectionRange(pos,pos)}catch(e){}}}
 }
-document.addEventListener('focusout',()=>setTimeout(()=>{if(S.pending)render(true)},50));
+document.addEventListener('focusout',()=>setTimeout(()=>{if(S.pending)render(true)},250));
+addEventListener('pointerdown',()=>{_ptr=true},true);
+for(const ev of ['pointerup','pointercancel'])addEventListener(ev,()=>{_ptr=false;setTimeout(()=>{if(S.pending&&!_ptr)render(true)},300)},true);
 
 const ICONS={cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6"/>',alert:'<path d="M12 4l9 16H3zM12 10v4M12 17v.4"/>',check:'<path d="M5 12l5 5 9-10"/>',heart:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',brief:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 12h18"/>',school:'<path d="M3 9l9-5 9 5-9 5zM7 11v5c3 2 7 2 10 0v-5"/>',helmet:'<path d="M4 17h16M6 17a6 6 0 0 1 12 0M12 7v4"/>',gov:'<path d="M4 20h16M5 10h14M12 4l8 4H4zM7 10v8M12 10v8M17 10v8"/>',bldg:'<path d="M4 20V6l8-3v17M12 8h8v12M7 9h2M7 13h2M15 12h2M15 16h2M3 20h18"/>',dollar:'<path d="M12 3v18M16 7c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.8 2.6 4 3 4 1.3 4 3-1.8 3-4 3-4-1.3-4-3"/>',send:'<path d="M4 12l16-8-6 16-3-7z"/>',flag:'<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',up:'<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/>',route:'<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',ban:'<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>'};
 const ic=(n,s)=>`<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''} aria-hidden="true">${ICONS[n]||''}</svg>`;
@@ -546,6 +560,61 @@ function covCsv(){const M=covMap(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"'
  [...S.regs].sort((a,b)=>a.platform.localeCompare(b.platform)||rCountry(a).localeCompare(rCountry(b))||stLabel(a).localeCompare(stLabel(b))||String(a.county||'').localeCompare(String(b.county||''))).forEach(r=>{const t=tally(M[r.id]||[]),P=platOf(r.platform)||{};rows.push([r.platform,P.cat,rCountry(r),stLabel(r),{county:'County / city',state:'Whole state',country:'Nationwide'}[rLevel(r)],r.county,r.region,regSt(r.status),r.date,r.renew,r.owner||P.owner,r.vendorId||P.vendorId,t.rfps,t.bids,t.open,t.won,t.lost,r.notes])});
  save(`bidding-platforms-${today()}.csv`,rows.map(r=>r.map(q).join(',')).join('\n'),'text/csv')}
 
+/* ---------- Audit log: every change, deletion, export and sign-in, with who and when (append-only) ---------- */
+const AUD_COL={opps:'RFP',library:'Library answer',refs:'Reference',sources:'Bidding platform',renewals:'Renewal',evidence:'Evidence',regs:'Platform location',settings:'Team settings',file:'File',session:'Sign-in'};
+const audLabel=(col,x)=>!x?'':String(col==='opps'?[x.buyer,x.title].filter(Boolean).join(' · '):col==='library'?x.topic:col==='regs'?[x.platform,x.county||x.state||x.country].filter(Boolean).join(' · '):col==='settings'?'Team settings':x.name||x.client||x.company||x.topic||x.title||x.id||'').slice(0,140);
+function audDiff(a,b){if(!a)return '';const sc=v=>v==null||(['string','number','boolean'].includes(typeof v)&&String(v).length<=40);
+ return [...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>!['updated','log','id'].includes(k)&&JSON.stringify(a[k])!==JSON.stringify(b[k])).slice(0,12).map(k=>{const x=a[k],y=b[k];return k==='quote'?'quote / pricing':sc(x)&&sc(y)?`${k}: ${x===''||x==null?'—':x} → ${y===''||y==null?'—':y}`:k}).join('; ')}
+function audit(action,col,id,label,detail){if(!S.db)return;const e={ts:Date.now(),who:S.uid||'',whoName:S.whoName||meName()||'',action,col,docId:String(id||''),label:String(label||'').slice(0,140),detail:String(detail||'').slice(0,500)};
+ const aid='A'+e.ts.toString(36)+Math.random().toString(36).slice(2,7);S.db.collection('audit').doc(aid).set(e).catch(()=>{})}
+let _audUnsub=null;
+function audStart(){if(_audUnsub||!S.db)return;S.audit=S.audit||[];try{_audUnsub=S.db.collection('audit').onSnapshot(s=>{S.audit=s.docs.map(d=>({...clone(d.data()),id:d.id})).sort((a,b)=>b.ts-a.ts);if(S.view==='rules')render(true)},()=>{S.auditErr=1;render(true)})}catch(e){}}
+function vAudit(){if(!S.db)return `<section class="panel" style="grid-column:1/-1"><h2>${ic('shield',20)} Audit log</h2><p class="muted">The audit log runs on the shared database. Open the shared version of the engine to see it.</p></section>`;
+ if(!S.auditOn)return `<section class="panel" style="grid-column:1/-1"><h2>${ic('shield',20)} Audit log</h2><p>Every change, deletion, export and sign-in is recorded with who did it and when. Entries can't be edited or deleted.</p><button class="btn dark" data-act="audOpen">${ic('shield')}Open audit log</button></section>`;
+ audStart();const A=S.audit||[],F=S.audF||{};const people=[...new Set(A.map(a=>a.whoName||a.who).filter(Boolean))].sort();
+ const rows=A.filter(a=>(!F.p||(a.whoName||a.who)===F.p)&&(!F.a||a.action===F.a)&&(!F.q||[a.label,a.detail,AUD_COL[a.col],a.col].join(' ').toLowerCase().includes(F.q.toLowerCase())));
+ const chipA={create:'hi',update:'sent',delete:'lo',export:'mid','sign-in':''};
+ return `<section class="panel" style="grid-column:1/-1"><div class="row" style="justify-content:space-between"><h2>${ic('shield',20)} Audit log <span class="chip">${A.length}</span></h2><button class="btn" data-act="audCsv">${ic('down')}Export for audit</button></div>
+ <div class="toolbar" style="margin:6px 0 10px"><select id="audP" style="max-width:200px"><option value="">Everyone</option>${people.map(p=>`<option ${F.p===p?'selected':''}>${esc(p)}</option>`).join('')}</select><select id="audA" style="max-width:170px"><option value="">Every action</option>${['create','update','delete','export','sign-in'].map(a=>`<option ${F.a===a?'selected':''}>${a}</option>`).join('')}</select><input type="search" id="audQ" placeholder="Search" value="${esc(F.q||'')}" style="max-width:220px"></div>
+ ${S.auditErr?'<p class="small" style="color:var(--red)">The audit log could not be loaded for this account.</p>':''}
+ ${rows.length?`<div class="scroll" style="max-height:520px"><table class="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>What</th><th>Details</th></tr></thead><tbody>${rows.slice(0,400).map(a=>`<tr><td class="small" style="white-space:nowrap">${esc(new Date(a.ts).toLocaleString([], {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}))}</td><td><b style="color:var(--navy)">${esc(a.whoName||'—')}</b><div class="small muted">${esc(a.who&&a.who!==a.whoName?a.who:'')}</div></td><td><span class="chip ${chipA[a.action]||''}">${esc(a.action)}</span></td><td>${esc(AUD_COL[a.col]||a.col)}<div class="small muted">${esc(a.label||'')}</div></td><td class="small">${esc(a.detail||'')}</td></tr>`).join('')}</tbody></table></div>${rows.length>400?`<p class="small muted">Showing the latest 400 of ${rows.length}. Export to see all.</p>`:''}`:'<p class="muted">No entries yet.</p>'}</section>`}
+function audCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=[['When (ISO)','Who','Account','Action','Type','Item','Item ID','Details']];(S.audit||[]).forEach(a=>rows.push([new Date(a.ts).toISOString(),a.whoName,a.who,a.action,AUD_COL[a.col]||a.col,a.label,a.docId,a.detail]));save(`rfp-engine-audit-log-${today()}.csv`,rows.map(r=>r.map(q).join(',')).join('\n'),'text/csv')}
+
+/* ---------- Shared database for the GitHub copy: Firebase with People Trail Google sign-in ---------- */
+const FIREBASE_CONFIG={apiKey:"AIzaSyA2evmnTnZKuJHmSrexqiAaod85p-Ft9MM",authDomain:"rfp-engine-31aa5.firebaseapp.com",projectId:"rfp-engine-31aa5",storageBucket:"rfp-engine-31aa5.firebasestorage.app",messagingSenderId:"275443230969",appId:"1:275443230969:web:6c863adf498937d5241a28"};
+const FB_VER='10.14.1',FB={};
+function fbAdapter(F,D){const clean=b=>JSON.parse(JSON.stringify(b));
+ return{collection:c=>({doc:id=>({set:b=>F.setDoc(F.doc(D,c,id),clean(b)),delete:()=>F.deleteDoc(F.doc(D,c,id)),get:async()=>{const s=await F.getDoc(F.doc(D,c,id));return{exists:s.exists(),data:()=>s.data()}}}),
+  onSnapshot:(cb,err)=>F.onSnapshot(c==='audit'?F.query(F.collection(D,c),F.orderBy('ts','desc'),F.limit(2000)):F.collection(D,c),s=>cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:s.metadata}),err)})}}
+function gate(html){let g=$('#gate');if(!html){g?.remove();return}if(!g){g=document.createElement('div');g.id='gate';document.body.appendChild(g)}g.innerHTML=`<div class="gbox"><div class="ghead"><img src="${$('.brand img')?.src||''}" alt="Peopletrail"><span>RFP Engine</span></div><div style="padding:24px 26px 28px">${html}</div></div>`}
+async function fbInit(){if(location.protocol!=='https:')return false;
+ gate('<p class="muted">Connecting to the shared database…</p>');
+ try{const base=`https://www.gstatic.com/firebasejs/${FB_VER}/`;const[A,AU,F]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+  const app=A.initializeApp(FIREBASE_CONFIG);Object.assign(FB,{AU,F,auth:AU.getAuth(app),D:F.getFirestore(app)});
+  try{const r=await AU.getRedirectResult(FB.auth);if(r?.user)FB.fresh=true}catch(e){if(e?.code)gate(`<p style="color:var(--red)">${esc(fbErr(e))}</p><button class="btn pri" data-act="fbIn">Try again</button>`)}
+  AU.onAuthStateChanged(FB.auth,u=>{if(u)fbStart(u);else{fbStop();gate(`<p class="muted" style="max-width:34ch;margin:0 auto 16px">This pipeline holds pricing and client information. Sign in with your People Trail Google account to open it.</p><button class="btn pri" data-act="fbIn" style="min-width:240px">${ic('shield')}Sign in with Google</button>`)}})}
+ catch(e){gate(`<p style="color:var(--red)">Could not load the shared database. Check the internet connection and reload.</p><p class="small muted">${esc(e?.message||String(e))}</p>`)}
+ return true}
+const fbErr=e=>e?.code==='auth/unauthorized-domain'?`This web address (${location.hostname}) isn't on the Firebase authorized domains list yet. In the Firebase console: Authentication → Settings → Authorized domains → Add domain.`:/permission/i.test(e?.code||e?.message||'')?'This account is not allowed to open the shared pipeline. Sign in with your People Trail Google account.':(e?.message||String(e));
+async function fbSignIn(){const p=new FB.AU.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+ const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+ try{if(standalone)await FB.AU.signInWithRedirect(FB.auth,p);else await FB.AU.signInWithPopup(FB.auth,p);FB.fresh=true}
+ catch(e){if(/popup-blocked/.test(e?.code||''))return FB.AU.signInWithRedirect(FB.auth,p);if(!/popup-closed|cancelled/.test(e?.code||''))toast('Sign-in did not work: '+fbErr(e))}}
+function fbStop(){(FB.unsub||[]).forEach(u=>{try{u()}catch(e){}});FB.unsub=[];if(_audUnsub){try{_audUnsub()}catch(e){}_audUnsub=null}S.db=null}
+function fbStart(u){fbStop();const db=fbAdapter(FB.F,FB.D);S.uid=u.email||u.uid;S.whoName=u.displayName||u.email;S.names[S.uid]=S.whoName;S.canEdit=true;S.fb={email:u.email,name:u.displayName};
+ if(!meName()){const f=(u.displayName||'').split(' ')[0];if(TEAM.includes(f))try{localStorage.setItem('rfp-me',f)}catch(e){}}
+ const local=S.localCopy;S.db=db;for(const c of ['opps','library','refs','sources','renewals','evidence','regs'])S[c]=[];S.settings=null;
+ let ok=0,denied=false;const done=new Set();
+ FB.unsub=['opps','library','refs','sources','renewals','evidence','regs','settings'].map(col=>db.collection(col).onSnapshot(snap=>{S[col]=snap.docs.map(d=>({...clone(d.data()),id:d.id}));if(col==='settings'){const m=S.settings.find(x=>x.id==='main');S.settings=m||null;if(m?.team?.length)TEAM=m.team}
+   if(!done.has(col)){done.add(col);if(done.size===8){gate();if(FB.fresh){FB.fresh=false;audit('sign-in','session',u.uid,u.email,'Signed in to the shared pipeline')}
+    $('#banner').innerHTML=local&&(local.opps||[]).length&&!S.opps.length?`This browser has ${local.opps.length} RFP${local.opps.length>1?'s':''} saved from before the shared database. <button class="btn sm pri" data-act="fbImport">Move them to the shared database</button>`:''}}
+   render(true)},err=>{if(denied)return;denied=true;fbStop();gate(`<p style="color:var(--red);max-width:36ch;margin:0 auto 14px">${esc(fbErr(err))}</p><p class="small muted">Signed in as ${esc(u.email||'')}</p><button class="btn" data-act="fbOut">Use a different account</button>`)}))}
+async function fbImport(){const l=S.localCopy;if(!l)return;let n=0;for(const c of ['opps','library','refs','sources','renewals','evidence','regs'])for(const x of l[c]||[]){if(!S[c].some(y=>y.id===x.id)){put(c,clone(x));n++}}
+ if(l.settings&&!S.settings)put('settings',{...l.settings,id:'main'});
+ audit('create','file','',`Moved ${n} record${n===1?'':'s'} from this browser`,'One-time move of data saved in this browser before the shared database');
+ try{localStorage.removeItem('rfp-engine-local')}catch(e){}S.localCopy=null;$('#banner').innerHTML='';toast(`${n} record${n===1?'':'s'} moved. This browser no longer keeps its own copy.`)}
+async function fbSignOut(){audit('sign-in','session','',S.fb?.email,'Signed out');fbStop();try{await FB.AU.signOut(FB.auth)}catch(e){}S.fb=null}
+
 function vRules(){
   const R=(c,i,t)=>`<li><span class="ic ${c}">${ic(i,16)}</span><div>${t}</div></li>`;
   return `<div class="wrap"><div class="ptitle"><div><h2>Rules & exports</h2><p>The bid rules the engine applies, and ways to get data out.</p></div></div><div class="split" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
@@ -565,7 +634,8 @@ function vRules(){
   <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><p>Deadlines, question dates and next steps for every open RFP, for Outlook or Google Calendar.</p><button class="btn" data-act="icsAll">${ic('cal')}Calendar file (.ics)</button>
   <p>HubSpot deals: one row per RFP you bid on, with stage, amount and close date.</p><button class="btn dark" data-act="csv">${ic('down')}HubSpot deals CSV</button>
   <p style="margin-top:20px">Full backup of every RFP, quote, answer and reference.</p><div class="row"><button class="btn" data-act="backup">${ic('down')}Download backup</button><label class="btn">${ic('up')}Restore backup<input type="file" id="restore" accept=".json" hidden></label></div>
-  <p class="small muted" style="margin-top:18px">Data is shared with everyone this page is shared with at Contributor level or above.</p></section></div></div>`;
+  ${S.fb?`<p class="small" style="margin-top:18px">${ic('shield',14)} Shared database · signed in as <b>${esc(S.fb.email||'')}</b> <button class="btn sm" data-act="fbOut">Sign out</button></p>`:`<p class="small muted" style="margin-top:18px">Data is shared with everyone this page is shared with at Contributor level or above.</p>`}</section>
+  ${vAudit()}</div></div>`;
 }
 
 /* ---------- drawer ---------- */
@@ -592,14 +662,14 @@ function dLog(o){const a=[...(o.log||[])].reverse();
 function editOpen(fn){const o=clone(opp(S.open));fn(o);put('opps',o)}
 function addLog(o,text){(o.log=o.log||[]).push({t:Date.now(),by:S.uid,text})}
 document.addEventListener('change',e=>{const el=e.target;
-  if(el.id==='libCat'){S.cat=el.value;render();return}if(el.id==='fInd'){S.fInd=el.value;render();return}if(el.id==='bulkOwner'&&el.value){bulk('owner');return}if(el.id==='fHide'){S.hide=el.checked;render();return}if(el.id==='libSt'){S.st=el.value;render();return}if(el.id==='covP'){S.cov.p=el.value;render();return}if(el.id==='covS'){S.cov.s=el.value;render();return}if(el.id==='covC'){S.cov.c=el.value;S.cov.s='All';render();return}if(el.classList.contains('rst')&&el.dataset.reg){const r=S.regs.find(x=>x.id===el.dataset.reg);if(r){put('regs',{...clone(r),status:el.value});toast(locLabel(r)+': '+el.value)}return}if(el.id==='covSt'){S.cov.st=el.value;render();return}
+  if(el.id==='libCat'){S.cat=el.value;render();return}if(el.id==='fInd'){S.fInd=el.value;render();return}if(el.id==='bulkOwner'&&el.value){bulk('owner');return}if(el.id==='fHide'){S.hide=el.checked;render();return}if(el.id==='libSt'){S.st=el.value;render();return}if(el.id==='audP'){S.audF.p=el.value;render();return}if(el.id==='audA'){S.audF.a=el.value;render();return}if(el.id==='covP'){S.cov.p=el.value;render();return}if(el.id==='covS'){S.cov.s=el.value;render();return}if(el.id==='covC'){S.cov.c=el.value;S.cov.s='All';render();return}if(el.classList.contains('rst')&&el.dataset.reg){const r=S.regs.find(x=>x.id===el.dataset.reg);if(r){put('regs',{...clone(r),status:el.value});toast(locLabel(r)+': '+el.value)}return}if(el.id==='covSt'){S.cov.st=el.value;render();return}
   if(el.id==='restore'){restore(el.files[0]);return}
   const f=el.dataset.f;if(!f||!el.closest('#drawer'))return;
   let v=el.type==='checkbox'?el.checked:el.value;if(el.type==='number')v=v===''?'':+v;
   editOpen(o=>{const old=getPath(o,f);setPath(o,f,v);if(f==='stage'&&old!==v)addLog(o,'Stage: '+stageName(old||'found')+' → '+stageName(v));if(f==='quote.status'&&old!==v)addLog(o,'Quote status: '+v);else if(f!=='stage'&&old!==v&&!/^(notes|qaQuestions|prop\.|intel\.|award\.debrief|reqs\.\d+\.(text|answer)|quote\.notes|quote\.lines|attach\.|score\.note|chk\.)/.test(f))addLog(o,(meName()?meName()+' changed ':'Changed ')+f.replace(/^reqs\.(\d+)\./,(m,n)=>'#'+(+n+1)+' ')+': '+(old===''||old==null?'—':old)+' → '+(v===''||v==null?'—':v));if(/^appr\.\w+\.st$/.test(f)&&v==='Approved'){setPath(o,f.replace(/st$/,'dt'),today());addLog(o,'Approved: '+f.split('.')[1])}});
   if(f==='stage'&&['won','lost'].includes(v))setTimeout(()=>outcomeForm(S.open),60);
 });
-document.addEventListener('input',e=>{if(e.target.id==='libQ'){S.q=e.target.value;render()}if(e.target.id==='covQ'){S.cov.q=e.target.value;render()}});
+document.addEventListener('input',e=>{if(e.target.id==='libQ'){S.q=e.target.value;render()}if(e.target.id==='covQ'){S.cov.q=e.target.value;render()}if(e.target.id==='audQ'){S.audF.q=e.target.value;render()}});
 document.addEventListener('keydown',e=>{const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);if(((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k')||(!typing&&e.key==='/')){e.preventDefault();palette();return}if(!typing&&!$('#modal').classList.contains('on')&&(e.key==='n'||e.key==='N')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();newRfp();return}if(e.key==='Escape'){if($('#modal').classList.contains('on'))closeModal();else if(S.open){S.open=null;render()}}if(e.key==='Enter'&&e.target.id==='logIn'){e.preventDefault();act('logAdd')}});
 $('#scrim').addEventListener('click',()=>{S.open=null;render()});
 $('#newBtn').addEventListener('click',()=>newRfp());
@@ -612,7 +682,7 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');if(a)act(a.dataset.act,a.dataset);
 });
 function copy(t){navigator.clipboard.writeText(t).then(()=>toast('Copied'),()=>toast('Copy was blocked. Select the text and copy it instead.'))}
-async function save(name,text,type){if(!S.dl&&!window.claude?.use){try{const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return}catch(e){}}if(S.dl){try{await S.dl.save({filename:name,data:new Blob([text],{type})});return}catch(e){if(e?.code==='cancelled'||e?.name==='AbortError')return}}copy(text);toast('Download unavailable here, so it was copied to your clipboard instead')}
+async function save(name,text,type){audit('export','file','',name,'Downloaded');if(!S.dl&&!window.claude?.use){try{const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return}catch(e){}}if(S.dl){try{await S.dl.save({filename:name,data:new Blob([text],{type})});return}catch(e){if(e?.code==='cancelled'||e?.name==='AbortError')return}}copy(text);toast('Download unavailable here, so it was copied to your clipboard instead')}
 function act(k,d={}){
   const o=S.open&&opp(S.open);
   if(k==='close'){S.open=null;render()}
@@ -667,6 +737,11 @@ function act(k,d={}){
   else if(k==='toLib'){const x=o.reqs[+d.i];libForm(null,{topic:x.topic||x.text.slice(0,90),answer:x.answer.replace(/\[(VERIFY|CONFIRM):[^\]]*\]/g,'').trim(),status:'Needs review',cat:'Services',variants:x.text,note:'Saved from '+o.buyer})}
   else if(k==='submitBid'){const ck=o.chk||{},n=CHECKS.filter(([c])=>ck[c]).length;const go=()=>editOpen(x=>{x.sub=x.sub||{};x.sub.date=x.sub.date||today();if(['found','qualifying','bidding'].includes(x.stage))x.stage='submitted';addLog(x,'Submitted'+(x.sub.receipt?' · receipt '+x.sub.receipt:'')+(x.due&&x.sub.date>x.due?' (late)':''))});if(n<CHECKS.length){openModal(`<h2>Checklist not complete</h2><p>${CHECKS.length-n} submission check${CHECKS.length-n>1?'s are':' is'} still open. A missed mandatory item can disqualify the bid.</p><div class="row"><button class="btn" data-x>Go back</button><button class="btn pri" id="yes">Mark submitted anyway</button></div>`);$('#yes').onclick=()=>{closeModal();go()}}else go()}
   else if(k==='triage'){const x=clone(opp(d.id));if(d.val==='qualify'){x.stage='qualifying';addLog(x,'Triage: moved to qualifying');put('opps',x);S.open=x.id;S.tab='score';render()}else if(d.val==='watch'){x.watch=!x.watch;addLog(x,x.watch?'Triage: watching':'Triage: stopped watching');put('opps',x)}else dismissForm(d.id)}
+  else if(k==='audOpen'){S.auditOn=true;render()}
+  else if(k==='audCsv')audCsv();
+  else if(k==='fbIn')fbSignIn();
+  else if(k==='fbOut')fbSignOut();
+  else if(k==='fbImport')fbImport();
   else if(k==='covNew')covForm(d.val);
   else if(k==='platNew')platForm();
   else if(k==='platEdit')platForm(d.val);
@@ -931,10 +1006,13 @@ function dReview(o){const ap=o.appr||{},ck=o.chk||{},r=o.reqs||[],done=CHECKS.fi
  <h3 style="margin-top:18px">Final submission checklist</h3><div class="sbox">${CHECKS.map(([k,l])=>`<label class="factor" style="cursor:pointer"><div>${esc(l)}</div><input type="checkbox" data-f="chk.${k}" ${ck[k]?'checked':''} style="width:22px;height:22px;min-height:0"></label>`).join('')}</div>
  <div class="grid">${fld('Submitted on',inp('sub.date',sub.date,'date'))}${fld('Confirmation / receipt #',inp('sub.receipt',sub.receipt))}${fld('Hours spent on this bid',inp('hours',o.hours,'number','min="0" step="0.5"'))}${fld('On time?',`<div style="padding:10px 0">${sub.date?(late?'<span class="chip late">Late</span>':'<span class="chip hi">On time</span>'):'<span class="muted">—</span>'}</div>`)}</div>
  <div class="row" style="margin-top:12px"><button class="btn pri" data-act="submitBid">${ic('send')}Mark as submitted</button>${done<CHECKS.length?'<span class="small muted">The checklist is not complete yet.</span>':''}</div>`}
+let _dKey='';
 function renderDrawer(){
   const dr=$('#drawer'),o=S.open&&opp(S.open);
   dr.classList.toggle('on',!!o);$('#scrim').classList.toggle('on',!!o);
-  if(!o){dr.innerHTML='';return}
+  if(!o){dr.innerHTML='';_dKey='';return}
+  const key=o.id+'|'+S.tab,keep=key===_dKey,st=keep?dr.querySelector('.db')?.scrollTop:0,sl=keep?dr.querySelector('.dtabs')?.scrollLeft:null;_dKey=key;
+  queueMicrotask(()=>{if(!keep)return;const db=dr.querySelector('.db');if(db&&st)db.scrollTop=st;const t=dr.querySelector('.dtabs');if(t&&sl!=null)t.scrollLeft=sl});
   const T=[['overview','Overview'],['score','Bid / no-bid'],['reqs','Requirements'],['proposal','Proposal'],['quote','Quote'],['review','Review & submit'],['log','Activity']];
   const sc=score(o),s=band(sc),g=gaps(o),d=days(o.due);
   dr.innerHTML=`<div class="dh"><div class="row" style="justify-content:space-between"><div class="row"><span class="chip" style="background:${STAGE_C[o.stage||'found']};color:${['finalist','won'].includes(o.stage)?'#05283f':'#fff'}">${esc(stageName(o.stage||'found'))}</span>${o.tier?`<span class="chip sent">${esc(o.tier)}</span>`:''}<span class="ind" style="color:#cfe0ec">${ic(IND_IC[o.industry]||'bldg',15)}${esc(o.industry||'')}</span></div><button class="btn sm x" data-act="close" aria-label="Close">${ic('x',16)}Close</button></div>
@@ -1082,7 +1160,7 @@ Return ONLY JSON: {"matches":[{"row":number,"req":number}]}`,{modelTier:'default
  editOpen(x=>addLog(x,`Filled buyer spreadsheet ${S.xwb.name}: ${n} answers written, ${left.length} questions left blank`));
  openModal(`<h2>${n} answers written</h2><p>${left.length?`${left.length} question${left.length>1?'s':''} had no matching answer and were left blank:`:'Every question with text got an answer.'}</p>${left.length?`<div style="max-height:220px;overflow:auto;font-size:13px" class="panel">${left.slice(0,40).map(u=>`<div>Row ${u.R+1}: ${esc(u.q.slice(0,140))}</div>`).join('')}</div>`:''}<p class="small muted">Answers with [CONFIRM] or [VERIFY] tags had the tags removed; finish those cells by hand.</p><div class="row"><button class="btn pri" id="xdl">${ic('down')}Download filled spreadsheet</button><button class="btn" data-x>Close</button></div>`);
  $('#xdl').onclick=()=>saveBlob(S.xwb.name.replace(/\.xlsx?$/i,'')+' - Peopletrail answers.xlsx',new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
-async function saveBlob(name,blob){if(S.dl){try{await S.dl.save({filename:name,data:blob});return}catch(e){if(e?.code==='cancelled'||e?.name==='AbortError')return}}try{const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}catch(e){toast('Download is not available in this view')}}
+async function saveBlob(name,blob){audit('export','file','',name,'Downloaded');if(S.dl){try{await S.dl.save({filename:name,data:blob});return}catch(e){if(e?.code==='cancelled'||e?.name==='AbortError')return}}try{const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}catch(e){toast('Download is not available in this view')}}
 
 /* ---------- Word (.docx) with cover, contents, compliance matrix ---------- */
 async function exportDocx(o){toast('Building the Word document…');try{await loadScript('https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js');const D=window.docx;if(!D)throw new Error('no docx');
@@ -1192,14 +1270,14 @@ let dragN=0;addEventListener('dragenter',e=>{if([...(e.dataTransfer?.types||[])]
 addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('dragging')}});
 addEventListener('dragover',e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()});
 addEventListener('drop',e=>{dragN=0;document.body.classList.remove('dragging');if((e.target.closest&&e.target.closest('.drop'))||$('#modal').classList.contains('on')){e.preventDefault();return}const f=[...(e.dataTransfer?.files||[])];if(f.length){e.preventDefault();newRfp(f)}});
-try{const l=JSON.parse(localStorage.getItem('rfp-engine-local')||'null');if(l){S.opps=l.opps||[];S.library=l.library||[];S.refs=l.refs||[];S.sources=l.sources||[];S.renewals=l.renewals||[];S.evidence=l.evidence||[];S.regs=l.regs||[];S.settings=l.settings||null;if(S.settings?.team?.length)TEAM=S.settings.team}}catch(e){}
+try{const l=JSON.parse(localStorage.getItem('rfp-engine-local')||'null');S.localCopy=l;if(l){S.opps=l.opps||[];S.library=l.library||[];S.refs=l.refs||[];S.sources=l.sources||[];S.renewals=l.renewals||[];S.evidence=l.evidence||[];S.regs=l.regs||[];S.settings=l.settings||null;if(S.settings?.team?.length)TEAM=S.settings.team}}catch(e){}
 route();
 (async()=>{
- const c=window.claude;if(!c?.use){$('#banner').innerHTML='Standalone mode: your data is saved on this device. Claude drafting, HubSpot sync and team sharing run in the Claude-hosted version. To bring data across, use <b>Rules → Download backup</b> there and <b>Restore backup</b> here.';return}
+ const c=window.claude;if(!c?.use){if(await fbInit())return;$('#banner').textContent='Open the engine from its web link to sign in to the shared pipeline. Changes made in this copy stay in this browser only.';return}
  c.use('sample').then(s=>{S.sample=s;render()});
  c.use('downloads').then(d=>{S.dl=d});
  c.use('mcp').then(m=>{S.mcp=m;render()}).catch(()=>{});
- c.use('user').then(async u=>{S.user=u;if(!u)return;u.canEdit().then(v=>{S.canEdit=v;render()}).catch(()=>{});S.uid=await u.id();try{const me=await u.me();$('#who').textContent=me?.name?'· '+me.name:''}catch(e){}});
+ c.use('user').then(async u=>{S.user=u;if(!u)return;u.canEdit().then(v=>{S.canEdit=v;render()}).catch(()=>{});S.uid=await u.id();try{const me=await u.me();S.whoName=me?.name||'';const w=$('#who');if(w)w.textContent=me?.name?'· '+me.name:''}catch(e){}});
  const db=await c.use('db');
  if(!db){$('#banner').textContent='Sign in to claude.ai to load the shared pipeline. Changes made now stay in this browser only.';return}
  S.db=db;S.opps=[];S.library=[];S.refs=[];S.sources=[];S.renewals=[];S.evidence=[];render();
